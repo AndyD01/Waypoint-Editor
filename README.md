@@ -1,9 +1,9 @@
 # NOUZEN Waypoint Editor
-
-A single file, browser based tool for placing navigation waypoints and docking points on a ROS 2 occupancy grid map, chaining them into routes, and exporting a patrol mission as YAML.
+A single file, browser-based tool for placing navigation waypoints and docking points on a ROS 2 occupancy grid map, chaining them into routes, and exporting a patrol mission as YAML.
 
 Built for the NOUZEN intralogistics AMR (ROS 2 Jazzy). Loads the `map.yaml` + `map.pgm` pair produced by `slam_toolbox` / `nav2_map_server` and converts pixel positions to real world coordinates using the standard ROS map origin convention.
 
+🔗 **Try the tool:** [Waypoint Editor](https://andyd01.github.io/Waypoint-Editor/)
 ---
 
 ## Features
