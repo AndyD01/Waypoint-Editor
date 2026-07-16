@@ -1,0 +1,1318 @@
+<!DOCTYPE html>
+<html lang="ro">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOUZEN Waypoint Editor</title>
+<style>
+:root{
+  --bg:#1a1a19;
+  --panel:#26251f;
+  --panel-2:#2f2e28;
+  --line:#3d3b34;
+  --line-soft:#34322c;
+  --ink:#f0eee6;
+  --ink-dim:#a3a096;
+  --ink-faint:#6e6b62;
+  --accent:#d97757;
+  --accent-dim:#8a4a35;
+  --nav:#d97757;
+  --dock:#4a9d8e;
+  --danger:#c05b4d;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  --sans:"Styrene B",ui-sans-serif,-apple-system,"Segoe UI",Inter,system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{
+  background:var(--bg);color:var(--ink);font-family:var(--sans);
+  font-size:13px;line-height:1.5;overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+button,input,select,textarea{font-family:inherit;font-size:inherit;color:inherit}
+button{cursor:pointer;background:none;border:none}
+::-webkit-scrollbar{width:9px;height:9px}
+::-webkit-scrollbar-thumb{background:var(--line);border-radius:5px}
+::-webkit-scrollbar-thumb:hover{background:#4d4a42}
+::-webkit-scrollbar-track{background:transparent}
+
+/* ---------- shell ---------- */
+#app{display:grid;grid-template-rows:auto 1fr;height:100%}
+
+header{
+  display:flex;align-items:center;gap:14px;
+  padding:0 16px;height:50px;
+  border-bottom:1px solid var(--line);
+  background:var(--panel);
+}
+.brand{display:flex;align-items:baseline;gap:9px;padding-right:14px;border-right:1px solid var(--line)}
+.brand b{font-weight:600;letter-spacing:-.01em}
+.brand span{color:var(--ink-faint);font-size:11px;font-family:var(--mono)}
+.hbtns{display:flex;gap:6px;align-items:center}
+.hspace{flex:1}
+
+.btn{
+  padding:6px 11px;border-radius:7px;border:1px solid var(--line);
+  background:var(--panel-2);color:var(--ink-dim);
+  transition:.13s;white-space:nowrap;
+}
+.btn:hover{background:#3a3831;color:var(--ink);border-color:#4a4740}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#1a1a19;font-weight:600}
+.btn.primary:hover{background:#e08a6d;border-color:#e08a6d}
+.btn.ghost{background:none;border-color:transparent}
+.btn.ghost:hover{background:var(--panel-2)}
+.btn:disabled{opacity:.35;cursor:not-allowed}
+.btn.danger:hover{background:#3a2723;color:#e08b7d;border-color:#5c3830}
+
+/* ---------- layout ---------- */
+main{display:grid;grid-template-columns:56px 1fr 296px;overflow:hidden}
+
+/* toolbar */
+#tools{
+  border-right:1px solid var(--line);background:var(--panel);
+  display:flex;flex-direction:column;align-items:center;gap:4px;padding:10px 0;
+}
+.tool{
+  width:38px;height:38px;border-radius:9px;
+  display:grid;place-items:center;color:var(--ink-faint);
+  border:1px solid transparent;transition:.13s;position:relative;
+}
+.tool:hover{background:var(--panel-2);color:var(--ink)}
+.tool.on{background:var(--accent);color:#1a1a19;border-color:var(--accent)}
+.tool svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tool[data-tip]:hover::after{
+  content:attr(data-tip) " · " attr(data-key);
+  position:absolute;left:46px;top:50%;transform:translateY(-50%);
+  background:#000;color:var(--ink);padding:5px 9px;border-radius:6px;
+  white-space:nowrap;font-size:11px;z-index:99;pointer-events:none;
+  border:1px solid var(--line);
+}
+.tsep{width:24px;height:1px;background:var(--line);margin:6px 0}
+
+/* canvas stage */
+#stage{position:relative;overflow:hidden;background:
+  radial-gradient(circle at 1px 1px,#2a2924 1px,transparent 0) 0 0/22px 22px,var(--bg);}
+#frame{
+  position:absolute;inset:16px;
+  border:1px solid var(--line);border-radius:12px;overflow:hidden;
+  background:#141412;
+  box-shadow:0 0 0 1px #0000004d,0 18px 50px -18px #000;
+}
+#cv{position:absolute;inset:0;width:100%;height:100%;display:block}
+#drop{
+  position:absolute;inset:0;display:grid;place-items:center;
+  text-align:center;color:var(--ink-faint);gap:0;
+}
+#drop.hide{display:none}
+#drop .in{max-width:340px}
+#drop svg{width:38px;height:38px;stroke:var(--line);fill:none;stroke-width:1.4;margin-bottom:16px}
+#drop h2{font-size:15px;color:var(--ink-dim);font-weight:500;margin-bottom:7px}
+#drop p{font-size:12px;line-height:1.7}
+#drop code{font-family:var(--mono);color:var(--accent);font-size:11px}
+#frame.over{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+
+#hud{
+  position:absolute;left:12px;bottom:12px;display:flex;gap:6px;pointer-events:none;
+}
+.chip{
+  background:#0f0f0edd;border:1px solid var(--line);border-radius:6px;
+  padding:4px 8px;font-family:var(--mono);font-size:11px;color:var(--ink-dim);
+  backdrop-filter:blur(6px);
+}
+.chip b{color:var(--accent);font-weight:500}
+#hint{
+  position:absolute;left:50%;top:12px;transform:translateX(-50%);
+  background:#0f0f0eee;border:1px solid var(--accent-dim);border-radius:7px;
+  padding:6px 12px;font-size:12px;color:var(--ink);pointer-events:none;
+  opacity:0;transition:.18s;backdrop-filter:blur(6px);
+}
+#hint.on{opacity:1}
+#zoom{position:absolute;right:12px;bottom:12px;display:flex;gap:4px}
+#zoom .btn{padding:5px 9px;background:#0f0f0edd;backdrop-filter:blur(6px)}
+
+/* ---------- side ---------- */
+#side{
+  border-left:1px solid var(--line);background:var(--panel);
+  display:flex;flex-direction:column;overflow:hidden;
+}
+.tabs{display:flex;border-bottom:1px solid var(--line);flex-shrink:0}
+.tab{
+  flex:1;padding:11px 0;font-size:12px;color:var(--ink-faint);
+  border-bottom:2px solid transparent;margin-bottom:-1px;transition:.13s;
+}
+.tab:hover{color:var(--ink-dim)}
+.tab.on{color:var(--ink);border-bottom-color:var(--accent)}
+.pane{flex:1;overflow-y:auto;display:none}
+.pane.on{display:block}
+
+.sec{border-bottom:1px solid var(--line-soft);padding:13px 14px}
+.sec:last-child{border-bottom:none}
+.sec-h{
+  font-size:10px;text-transform:uppercase;letter-spacing:.09em;
+  color:var(--ink-faint);margin-bottom:10px;display:flex;
+  align-items:center;justify-content:space-between;font-weight:600;
+}
+.sec-h .btn{padding:3px 7px;font-size:11px}
+
+.field{margin-bottom:9px}
+.field:last-child{margin-bottom:0}
+label{display:block;font-size:11px;color:var(--ink-faint);margin-bottom:4px}
+input[type=text],input[type=number],select,textarea{
+  width:100%;padding:6px 8px;border-radius:6px;
+  border:1px solid var(--line);background:#1f1e1a;color:var(--ink);
+  font-family:var(--mono);font-size:12px;outline:none;transition:.13s;
+}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);background:#232219}
+input[type=range]{width:100%;accent-color:var(--accent)}
+select{font-family:var(--sans);cursor:pointer}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px}
+.check{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--ink-dim);cursor:pointer;padding:2px 0}
+.check input{accent-color:var(--accent);width:14px;height:14px;cursor:pointer}
+
+/* lists */
+.empty{color:var(--ink-faint);font-size:12px;text-align:center;padding:20px 8px;line-height:1.7}
+.item{
+  display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:7px;
+  border:1px solid transparent;cursor:pointer;transition:.1s;margin-bottom:2px;
+}
+.item:hover{background:var(--panel-2)}
+.item.on{background:#332e28;border-color:var(--accent-dim)}
+.dot{width:9px;height:9px;border-radius:50%;flex-shrink:0}
+.item .nm{flex:1;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.item .co{font-family:var(--mono);font-size:10px;color:var(--ink-faint);flex-shrink:0}
+.item .x{opacity:0;color:var(--ink-faint);padding:0 3px;font-size:14px;flex-shrink:0}
+.item:hover .x{opacity:1}
+.item .x:hover{color:var(--danger)}
+
+.rt{
+  border:1px solid var(--line);border-radius:9px;margin-bottom:8px;overflow:hidden;
+  background:#1f1e1a;
+}
+.rt.on{border-color:var(--accent-dim)}
+.rt-h{display:flex;align-items:center;gap:7px;padding:8px 9px;cursor:pointer}
+.rt-h:hover{background:var(--panel-2)}
+.rt.on .rt-h{background:#332e28}
+.sw{width:10px;height:10px;border-radius:3px;flex-shrink:0}
+.rt-h .nm{flex:1;font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rt-h .ct{font-family:var(--mono);font-size:10px;color:var(--ink-faint)}
+.rt-b{border-top:1px solid var(--line-soft);padding:7px}
+.step{
+  display:flex;align-items:center;gap:7px;padding:5px 6px;border-radius:6px;
+  font-size:12px;cursor:grab;transition:.1s;
+}
+.step:hover{background:var(--panel-2)}
+.step.drag{opacity:.35}
+.step.over{box-shadow:inset 0 2px 0 var(--accent)}
+.step .ix{
+  font-family:var(--mono);font-size:10px;color:var(--ink-faint);
+  width:16px;flex-shrink:0;
+}
+.step .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.step .x{opacity:0;color:var(--ink-faint);padding:0 3px}
+.step:hover .x{opacity:1}
+.step .x:hover{color:var(--danger)}
+.badge{
+  font-size:9px;padding:1px 5px;border-radius:4px;font-family:var(--mono);
+  text-transform:uppercase;letter-spacing:.04em;flex-shrink:0;
+}
+.badge.nav{background:#3a2a22;color:var(--nav)}
+.badge.dock{background:#1f332f;color:var(--dock)}
+
+/* modal */
+#modal{
+  position:fixed;inset:0;background:#000000b8;display:none;
+  place-items:center;z-index:200;backdrop-filter:blur(3px);
+}
+#modal.on{display:grid}
+.dlg{
+  background:var(--panel);border:1px solid var(--line);border-radius:14px;
+  width:min(680px,92vw);max-height:82vh;display:flex;flex-direction:column;
+  box-shadow:0 24px 70px -12px #000;
+}
+.dlg-h{
+  padding:14px 16px;border-bottom:1px solid var(--line);
+  display:flex;align-items:center;justify-content:space-between;
+}
+.dlg-h b{font-size:14px;font-weight:600}
+.dlg-b{padding:16px;overflow:auto}
+.dlg-f{padding:12px 16px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:8px}
+pre{
+  font-family:var(--mono);font-size:11.5px;line-height:1.65;
+  background:#141412;border:1px solid var(--line);border-radius:9px;
+  padding:14px;overflow:auto;max-height:46vh;color:#c9c6ba;white-space:pre;
+}
+.tk{color:var(--accent)}
+.tv{color:#8fb8a8}
+.tn{color:#c8a45c}
+
+#toast{
+  position:fixed;bottom:20px;left:50%;transform:translate(-50%,60px);
+  background:var(--panel-2);border:1px solid var(--line);border-radius:9px;
+  padding:9px 15px;font-size:12.5px;z-index:300;opacity:0;transition:.22s;
+  box-shadow:0 10px 34px -8px #000;
+}
+#toast.on{opacity:1;transform:translate(-50%,0)}
+#toast.err{border-color:var(--danger);color:#e08b7d}
+</style>
+</head>
+<body>
+<div id="errbox" style="display:none;position:fixed;bottom:0;left:0;right:0;z-index:999;
+  background:#2a1614;border-top:2px solid #c05b4d;color:#f0c0b5;padding:10px 14px;
+  font-family:ui-monospace,monospace;font-size:12px;max-height:35vh;overflow:auto;white-space:pre-wrap">
+</div>
+<script>
+// Prinde ORICE eroare, inclusiv cele de la incarcare, si o afiseaza in pagina.
+(function(){
+  const box=document.getElementById('errbox');
+  const show=(m)=>{ box.style.display='block'; box.textContent += m + '\n\n'; };
+  window.onerror=(msg,src,ln,col,err)=>{
+    show('EROARE JS: '+msg+'\n  linia '+ln+':'+col+(err&&err.stack?'\n'+err.stack:''));
+  };
+  window.addEventListener('unhandledrejection',e=>{
+    show('PROMISE RESPINS: '+(e.reason&&e.reason.stack||e.reason));
+  });
+  window.__diag=show;
+})();
+</script>
+<div id="app">
+
+<header>
+  <div class="brand"><b>Waypoint Editor</b><span>ROS 2</span></div>
+  <div class="hbtns">
+    <input type="file" id="fMap" multiple hidden>
+    <input type="file" id="fLay" accept=".json" hidden>
+    <input type="file" id="fDock" accept=".yaml,.yml" hidden>
+    <button class="btn" onclick="fMap.click()">Încarcă harta</button>
+    <button class="btn" onclick="fDock.click()">Import docks.yaml</button>
+    <button class="btn ghost" onclick="fLay.click()">Deschide layout</button>
+  </div>
+  <div class="hspace"></div>
+  <div class="hbtns">
+    <button class="btn ghost" id="bUndo" title="Ctrl+Z">Undo</button>
+    <button class="btn ghost" id="bRedo" title="Ctrl+Shift+Z">Redo</button>
+    <button class="btn" id="bSave">Salvează layout</button>
+    <button class="btn primary" id="bExp">Exportă YAML</button>
+  </div>
+</header>
+
+<main>
+  <nav id="tools"></nav>
+
+  <div id="stage">
+    <div id="frame">
+      <canvas id="cv"></canvas>
+      <div id="drop"><div class="in">
+        <svg viewBox="0 0 24 24"><path d="M3 7l6-3 6 3 6-3v13l-6 3-6-3-6 3z"/><path d="M9 4v13M15 7v13"/></svg>
+        <h2>Trage aici harta</h2>
+        <p>Selectează împreună <code>map.yaml</code> și <code>map.pgm</code>.<br>
+        Rezoluția și originea se citesc automat din YAML.</p>
+      </div></div>
+      <div id="hint"></div>
+      <div id="hud">
+        <div class="chip" id="cPos">x <b>—</b>  y <b>—</b></div>
+        <div class="chip" id="cRes">—</div>
+      </div>
+      <div id="zoom">
+        <button class="btn" id="zOut">−</button>
+        <button class="btn" id="zFit">Fit</button>
+        <button class="btn" id="zIn">+</button>
+      </div>
+    </div>
+  </div>
+
+  <aside id="side">
+    <div class="tabs">
+      <button class="tab on" data-p="pW">Puncte</button>
+      <button class="tab" data-p="pR">Trasee</button>
+      <button class="tab" data-p="pS">Setări</button>
+    </div>
+
+    <div class="pane on" id="pW">
+      <div class="sec" id="insp"></div>
+      <div class="sec">
+        <div class="sec-h">Toate punctele <span id="wCount" style="font-family:var(--mono)">0</span></div>
+        <div id="wList"></div>
+      </div>
+    </div>
+
+    <div class="pane" id="pR">
+      <div class="sec">
+        <div class="sec-h">Trasee <button class="btn" id="bNewRt">+ Traseu</button></div>
+        <div id="rList"></div>
+      </div>
+      <div class="sec" id="rProps"></div>
+    </div>
+
+    <div class="pane" id="pS">
+      <div class="sec">
+        <div class="sec-h">Parametri patrulare</div>
+        <div class="field"><label>max_loops (0 = infinit)</label><input type="number" id="sLoops" value="0" min="0"></div>
+        <div class="field"><label>start_behavior</label><select id="sStart">
+          <option value="nearest">nearest</option><option value="first">first</option><option value="closest_index">closest_index</option>
+        </select></div>
+        <div class="field"><label>default_retries</label><input type="number" id="sRetry" value="1" min="0"></div>
+      </div>
+      <div class="sec">
+        <div class="sec-h">Undock</div>
+        <div class="field"><label>undock_method</label><select id="sUM">
+          <option value="action">action</option><option value="cmd_vel">cmd_vel</option><option value="none">none</option>
+        </select></div>
+        <div class="row">
+          <div class="field"><label>distance (m)</label><input type="number" id="sUD" value="0.40" step="0.01"></div>
+          <div class="field"><label>speed (m/s)</label><input type="number" id="sUS" value="0.10" step="0.01"></div>
+        </div>
+      </div>
+      <div class="sec">
+        <div class="sec-h">Hartă</div>
+        <div class="row3">
+          <div class="field"><label>res</label><input type="number" id="sRe" step="0.001"></div>
+          <div class="field"><label>orig x</label><input type="number" id="sOx" step="0.01"></div>
+          <div class="field"><label>orig y</label><input type="number" id="sOy" step="0.01"></div>
+        </div>
+        <div class="field"><label>Opacitate hartă</label><input type="range" id="sOp" min="20" max="100" value="100"></div>
+      </div>
+      <div class="sec">
+        <div class="sec-h">Afișare</div>
+        <label class="check"><input type="checkbox" id="sGrid" checked> Grilă metrică 1 m</label>
+        <label class="check"><input type="checkbox" id="sNames" checked> Nume puncte</label>
+        <label class="check"><input type="checkbox" id="sYaw" checked> Săgeți orientare</label>
+        <label class="check"><input type="checkbox" id="sSnap"> Snap 0.05 m</label>
+        <label class="check"><input type="checkbox" id="sOrigin" checked> Marcaj origine (0,0)</label>
+      </div>
+      <div class="sec">
+        <div class="sec-h">Zonă periculoasă</div>
+        <button class="btn danger" id="bClear" style="width:100%">Șterge tot</button>
+      </div>
+    </div>
+  </aside>
+</main>
+</div>
+
+<div id="modal"><div class="dlg">
+  <div class="dlg-h"><b id="mT">Export</b><button class="btn ghost" onclick="closeModal()">✕</button></div>
+  <div class="dlg-b" id="mB"></div>
+  <div class="dlg-f" id="mF"></div>
+</div></div>
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* ══════════════ STATE ══════════════ */
+const S = {
+  map:{img:null,w:0,h:0,res:0.05,ox:0,oy:0,oyaw:0,name:''},
+  wps:[],          // {id,name,type,x,y,yaw,wait,dwell,dock_id,retries}
+  routes:[],       // {id,name,color,steps:[wpId], loop}
+  activeRoute:null,
+  sel:new Set(),
+  tool:'select',
+  view:{s:60,tx:0,ty:0},   // scale px per meter, translate in px
+  cfg:{loops:0,start:'nearest',retries:1,um:'action',ud:0.40,us:0.10},
+  ui:{grid:1,names:1,yaw:1,snap:0,origin:1,op:1},
+  docksFile:null,
+  hist:[],hi:-1,
+};
+const PALETTE=['#d97757','#4a9d8e','#c8a45c','#8b7bb8','#5b93c7','#c76a8f','#7fa855','#c98a4b'];
+let uid=1; const nid=()=>'w'+(uid++);
+// Declarate AICI, inainte de setTool() / draw(), altfel temporal dead zone.
+let drag=null, chainPrev=null, lasso=null, mouseS=null, moved=false, dragIx=null;
+const cv=document.getElementById('cv'), ctx=cv.getContext('2d');
+let DPR=1;
+
+/* ══════════════ TOOLS ══════════════ */
+const TOOLS=[
+  {id:'select',tip:'Selectează / mută',key:'V',svg:'<path d="M4 3l7 17 2.5-6.5L20 11z"/>'},
+  {id:'pan',tip:'Deplasare vedere',key:'H',svg:'<path d="M18 11V7a2 2 0 0 0-4 0M14 11V5a2 2 0 0 0-4 0v6M10 11V7a2 2 0 0 0-4 0v9"/><path d="M18 11v3a7 7 0 0 1-14 0v-2"/>'},
+  {sep:1},
+  {id:'nav',tip:'Punct NAV',key:'1',svg:'<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'},
+  {id:'dock',tip:'Punct DOCK',key:'2',svg:'<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 12h6M12 9v6"/>'},
+  {id:'yaw',tip:'Setează orientarea',key:'R',svg:'<path d="M4 12a8 8 0 1 1 3 6.2"/><path d="M4 18v-5h5"/>'},
+  {sep:1},
+  {id:'chain',tip:'Leagă în traseu (click succesiv)',key:'C',svg:'<circle cx="5" cy="19" r="2.5"/><circle cx="19" cy="5" r="2.5"/><path d="M7 17.5L17 6.5"/>'},
+  {id:'lasso',tip:'Selecție dreptunghi',key:'M',svg:'<rect x="3" y="3" width="18" height="18" rx="2" stroke-dasharray="3 2.5"/>'},
+  {sep:1},
+  {id:'del',tip:'Șterge punct',key:'X',svg:'<path d="M4 6h16M9 6V4h6v2M6 6l1 14h10l1-14"/>'},
+];
+const tn=document.getElementById('tools');
+TOOLS.forEach(t=>{
+  if(t.sep){tn.insertAdjacentHTML('beforeend','<div class="tsep"></div>');return;}
+  const b=document.createElement('button');
+  b.className='tool';b.dataset.tool=t.id;b.dataset.tip=t.tip;b.dataset.key=t.key;
+  b.innerHTML=`<svg viewBox="0 0 24 24">${t.svg}</svg>`;
+  b.onclick=()=>setTool(t.id);
+  tn.appendChild(b);
+});
+function setTool(t){
+  S.tool=t; chainPrev=null;
+  document.querySelectorAll('.tool').forEach(e=>e.classList.toggle('on',e.dataset.tool===t));
+  const HT={nav:'Click pe hartă pentru punct NAV',dock:'Click pe hartă pentru punct DOCK',
+    yaw:'Trage de la punct în direcția dorită',chain:'Click succesiv pe puncte pentru traseu',
+    lasso:'Trage un dreptunghi peste puncte',del:'Click pe punct pentru ștergere'};
+  const h=document.getElementById('hint');
+  if(HT[t]){h.textContent=HT[t];h.classList.add('on');}else h.classList.remove('on');
+  cv.style.cursor = t==='pan'?'grab' : (t==='select'?'default':'crosshair');
+  draw();
+}
+
+/* ══════════════ CANVAS ══════════════ */
+function resize(){
+  DPR=window.devicePixelRatio||1;
+  const r=cv.getBoundingClientRect();
+  cv.width=r.width*DPR; cv.height=r.height*DPR;
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  draw();
+}
+// ResizeObserver se ataseaza in blocul de init, la finalul scriptului.
+
+// world (meters) <-> screen (css px)
+const w2s=(x,y)=>[x*S.view.s+S.view.tx, -y*S.view.s+S.view.ty];
+const s2w=(px,py)=>[(px-S.view.tx)/S.view.s, -(py-S.view.ty)/S.view.s];
+// pixel(img) -> world, per ROS map_server: origin = lower-left pixel
+const p2w=(px,py)=>[S.map.ox+px*S.map.res, S.map.oy+(S.map.h-py)*S.map.res];
+
+function fit(){
+  const r=cv.getBoundingClientRect(); if(!r.width) return;
+  if(!S.map.img){
+    if(S.wps.length){
+      const xs=S.wps.map(w=>w.x),ys=S.wps.map(w=>w.y);
+      const bx=[Math.min(...xs)-1,Math.max(...xs)+1],by=[Math.min(...ys)-1,Math.max(...ys)+1];
+      S.view.s=Math.min(r.width/(bx[1]-bx[0]),r.height/(by[1]-by[0]))*.85;
+      S.view.tx=r.width/2-(bx[0]+bx[1])/2*S.view.s;
+      S.view.ty=r.height/2+(by[0]+by[1])/2*S.view.s;
+    }else{S.view={s:60,tx:r.width/2,ty:r.height/2};}
+    draw();return;
+  }
+  const W=S.map.w*S.map.res, H=S.map.h*S.map.res;
+  S.view.s=Math.min(r.width/W,r.height/H)*0.9;
+  const cx=S.map.ox+W/2, cy=S.map.oy+H/2;
+  S.view.tx=r.width/2-cx*S.view.s;
+  S.view.ty=r.height/2+cy*S.view.s;
+  draw();
+}
+function zoom(f,ax,ay){
+  const r=cv.getBoundingClientRect();
+  if(ax===undefined){ax=r.width/2;ay=r.height/2;}
+  const [wx,wy]=s2w(ax,ay);
+  S.view.s=Math.max(3,Math.min(900,S.view.s*f));
+  S.view.tx=ax-wx*S.view.s; S.view.ty=ay+wy*S.view.s;
+  draw();
+}
+
+function draw(){
+  const r=cv.getBoundingClientRect(); if(!r.width) return;
+  ctx.clearRect(0,0,r.width,r.height);
+  ctx.fillStyle='#141412'; ctx.fillRect(0,0,r.width,r.height);
+  const V=S.view;
+
+  // map bitmap
+  if(S.map.img){
+    ctx.save(); ctx.globalAlpha=S.ui.op;
+    ctx.imageSmoothingEnabled = V.s*S.map.res < 3;
+    const [tlx,tly]=w2s(S.map.ox, S.map.oy+S.map.h*S.map.res);
+    ctx.drawImage(S.map.img, tlx, tly, S.map.w*S.map.res*V.s, S.map.h*S.map.res*V.s);
+    ctx.restore();
+  }
+
+  // metric grid
+  if(S.ui.grid && V.s>7){
+    const [x0,y1]=s2w(0,0), [x1,y0]=s2w(r.width,r.height);
+    let st=1; while(st*V.s<40) st*=5; while(st*V.s>190) st/=5;
+    ctx.lineWidth=1;
+    for(let x=Math.ceil(x0/st)*st;x<=x1;x+=st){
+      const sx=Math.round(w2s(x,0)[0])+.5;
+      ctx.strokeStyle=Math.abs(x)<1e-9?'#4a4740':'#232219';
+      ctx.beginPath();ctx.moveTo(sx,0);ctx.lineTo(sx,r.height);ctx.stroke();
+    }
+    for(let y=Math.ceil(y0/st)*st;y<=y1;y+=st){
+      const sy=Math.round(w2s(0,y)[1])+.5;
+      ctx.strokeStyle=Math.abs(y)<1e-9?'#4a4740':'#232219';
+      ctx.beginPath();ctx.moveTo(0,sy);ctx.lineTo(r.width,sy);ctx.stroke();
+    }
+  }
+
+  // origin marker
+  if(S.ui.origin){
+    const [ox,oy]=w2s(0,0);
+    ctx.lineWidth=1.6;
+    ctx.strokeStyle='#c05b4d';ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(ox+26,oy);ctx.stroke();
+    ctx.strokeStyle='#7fa855';ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(ox,oy-26);ctx.stroke();
+  }
+
+  // routes
+  S.routes.forEach(rt=>{
+    const pts=rt.steps.map(id=>S.wps.find(w=>w.id===id)).filter(Boolean);
+    if(pts.length<2) return;
+    const act = S.activeRoute===rt.id;
+    ctx.strokeStyle=rt.color; ctx.lineWidth=act?2.6:1.7;
+    ctx.globalAlpha=act?1:0.35; ctx.lineJoin='round';ctx.lineCap='round';
+    ctx.beginPath();
+    pts.forEach((p,i)=>{const[a,b]=w2s(p.x,p.y); i?ctx.lineTo(a,b):ctx.moveTo(a,b);});
+    if(rt.loop) ctx.closePath();
+    ctx.stroke();
+    // direction arrows on segments
+    if(act && V.s>14){
+      const segs=rt.loop?pts.length:pts.length-1;
+      for(let i=0;i<segs;i++){
+        const a=pts[i], b=pts[(i+1)%pts.length];
+        const [ax,ay]=w2s(a.x,a.y),[bx,by]=w2s(b.x,b.y);
+        const mx=(ax+bx)/2,my=(ay+by)/2,an=Math.atan2(by-ay,bx-ax);
+        ctx.save();ctx.translate(mx,my);ctx.rotate(an);
+        ctx.fillStyle=rt.color;ctx.beginPath();
+        ctx.moveTo(6,0);ctx.lineTo(-4,4);ctx.lineTo(-4,-4);ctx.closePath();ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.globalAlpha=1;
+  });
+
+  // chain preview
+  if(S.tool==='chain'&&chainPrev&&mouseS){
+    const p=S.wps.find(w=>w.id===chainPrev);
+    if(p){const[a,b]=w2s(p.x,p.y);
+      ctx.strokeStyle=activeColor();ctx.lineWidth=1.6;ctx.setLineDash([5,4]);
+      ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(mouseS[0],mouseS[1]);ctx.stroke();ctx.setLineDash([]);}
+  }
+
+  // waypoints
+  S.wps.forEach(w=>{
+    const [sx,sy]=w2s(w.x,w.y);
+    const on=S.sel.has(w.id);
+    const col = w.type==='dock' ? '#4a9d8e' : '#d97757';
+    const R = on?8:6.5;
+
+    if(S.ui.yaw && w.yaw!==null && w.yaw!==undefined){
+      const L=Math.max(20,Math.min(46,V.s*0.55));
+      const ex=sx+Math.cos(w.yaw)*L, ey=sy-Math.sin(w.yaw)*L;
+      ctx.strokeStyle=col;ctx.globalAlpha=.8;ctx.lineWidth=1.8;
+      ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(ex,ey);ctx.stroke();
+      ctx.save();ctx.translate(ex,ey);ctx.rotate(-w.yaw);
+      ctx.fillStyle=col;ctx.beginPath();
+      ctx.moveTo(5,0);ctx.lineTo(-3.5,3.5);ctx.lineTo(-3.5,-3.5);ctx.closePath();ctx.fill();
+      ctx.restore();ctx.globalAlpha=1;
+    }
+
+    if(on){ctx.fillStyle=col+'2e';ctx.beginPath();ctx.arc(sx,sy,R+6,0,7);ctx.fill();}
+    ctx.fillStyle=col; ctx.beginPath(); ctx.arc(sx,sy,R,0,7); ctx.fill();
+    ctx.fillStyle='#141412'; ctx.beginPath(); ctx.arc(sx,sy,R-3,0,7); ctx.fill();
+    if(on){ctx.strokeStyle='#f0eee6';ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(sx,sy,R+3,0,7);ctx.stroke();}
+
+    if(S.ui.names){
+      ctx.font='600 11px ui-sans-serif,system-ui';
+      const tw=ctx.measureText(w.name).width;
+      ctx.fillStyle='#0f0f0ecc';
+      roundRect(sx-tw/2-5, sy+R+5, tw+10, 16, 4); ctx.fill();
+      ctx.fillStyle=on?'#f0eee6':'#a3a096';
+      ctx.textAlign='center';ctx.textBaseline='middle';
+      ctx.fillText(w.name, sx, sy+R+13.5);
+      ctx.textAlign='left';ctx.textBaseline='alphabetic';
+    }
+  });
+
+  // lasso rect
+  if(lasso){
+    const[a,b,c,d]=lasso;
+    ctx.strokeStyle='#d97757';ctx.lineWidth=1;ctx.setLineDash([4,3]);
+    ctx.fillStyle='#d9775718';
+    ctx.fillRect(a,b,c-a,d-b);ctx.strokeRect(a,b,c-a,d-b);ctx.setLineDash([]);
+  }
+}
+function roundRect(x,y,w,h,r){
+  ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);
+  ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+}
+function activeColor(){const r=S.routes.find(x=>x.id===S.activeRoute);return r?r.color:'#d97757';}
+
+/* ══════════════ INTERACTION ══════════════ */
+const hit=(px,py)=>{
+  for(let i=S.wps.length-1;i>=0;i--){
+    const [sx,sy]=w2s(S.wps[i].x,S.wps[i].y);
+    if(Math.hypot(sx-px,sy-py)<12) return S.wps[i];
+  } return null;
+};
+const snap=v=>S.ui.snap?Math.round(v/0.05)*0.05:v;
+const local=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top];};
+
+cv.addEventListener('mousedown',e=>{
+  const [px,py]=local(e); moved=false;
+  const w=hit(px,py);
+
+  if(S.tool==='pan'||e.button===1||e.shiftKey&&S.tool==='select'){
+    drag={m:'pan',px,py,tx:S.view.tx,ty:S.view.ty};cv.style.cursor='grabbing';return;
+  }
+  if(S.tool==='del'){ if(w) delWp(w.id); return; }
+  if(S.tool==='nav'||S.tool==='dock'){
+    const [wx,wy]=s2w(px,py); addWp(S.tool,snap(wx),snap(wy)); return;
+  }
+  if(S.tool==='yaw'){
+    if(w){S.sel=new Set([w.id]);drag={m:'yaw',id:w.id};renderAll();} return;
+  }
+  if(S.tool==='chain'){
+    if(!w) return;
+    if(!S.activeRoute) newRoute();
+    const rt=S.routes.find(r=>r.id===S.activeRoute);
+    if(rt.steps[rt.steps.length-1]!==w.id) rt.steps.push(w.id);
+    chainPrev=w.id; push(); renderAll(); return;
+  }
+  if(S.tool==='lasso'){ drag={m:'lasso',px,py}; lasso=[px,py,px,py]; return; }
+
+  // select
+  if(w){
+    if(e.metaKey||e.ctrlKey){ S.sel.has(w.id)?S.sel.delete(w.id):S.sel.add(w.id); }
+    else if(!S.sel.has(w.id)) S.sel=new Set([w.id]);
+    drag={m:'move',start:[px,py],orig:[...S.sel].map(id=>{const q=S.wps.find(x=>x.id===id);return{id,x:q.x,y:q.y};})};
+    renderAll();
+  }else{
+    S.sel.clear(); drag={m:'lasso',px,py}; lasso=[px,py,px,py]; renderAll();
+  }
+});
+
+cv.addEventListener('mousemove',e=>{
+  const [px,py]=local(e); mouseS=[px,py];
+  const [wx,wy]=s2w(px,py);
+  document.getElementById('cPos').innerHTML=`x <b>${wx.toFixed(2)}</b>  y <b>${wy.toFixed(2)}</b>`;
+
+  if(!drag){ if(S.tool==='chain'&&chainPrev) draw(); return; }
+  moved=true;
+  if(drag.m==='pan'){ S.view.tx=drag.tx+(px-drag.px); S.view.ty=drag.ty+(py-drag.py); draw(); }
+  else if(drag.m==='move'){
+    const dx=(px-drag.start[0])/S.view.s, dy=-(py-drag.start[1])/S.view.s;
+    drag.orig.forEach(o=>{const w=S.wps.find(x=>x.id===o.id);w.x=snap(o.x+dx);w.y=snap(o.y+dy);});
+    draw(); renderInsp();
+  }
+  else if(drag.m==='yaw'){
+    const w=S.wps.find(x=>x.id===drag.id);
+    const [sx,sy]=w2s(w.x,w.y);
+    w.yaw=Math.atan2(-(py-sy), px-sx);
+    draw(); renderInsp();
+  }
+  else if(drag.m==='lasso'){ lasso=[drag.px,drag.py,px,py]; draw(); }
+});
+
+window.addEventListener('mouseup',()=>{
+  if(drag&&drag.m==='lasso'&&lasso){
+    const[a,b,c,d]=lasso;
+    const x0=Math.min(a,c),x1=Math.max(a,c),y0=Math.min(b,d),y1=Math.max(b,d);
+    if(Math.abs(c-a)>4||Math.abs(d-b)>4){
+      S.wps.forEach(w=>{const[sx,sy]=w2s(w.x,w.y);
+        if(sx>=x0&&sx<=x1&&sy>=y0&&sy<=y1) S.sel.add(w.id);});
+    }
+    lasso=null; renderAll();
+  }
+  if(drag&&(drag.m==='move'||drag.m==='yaw')&&moved) push();
+  if(drag&&drag.m==='pan') cv.style.cursor=S.tool==='pan'?'grab':'default';
+  drag=null; draw();
+});
+cv.addEventListener('wheel',e=>{
+  e.preventDefault(); const[px,py]=local(e);
+  zoom(e.deltaY<0?1.13:1/1.13, px,py);
+},{passive:false});
+cv.addEventListener('dblclick',e=>{
+  const w=hit(...local(e));
+  if(w){S.sel=new Set([w.id]);renderAll();document.querySelector('.tab[data-p=pW]').click();}
+});
+document.getElementById('zIn').onclick=()=>zoom(1.25);
+document.getElementById('zOut').onclick=()=>zoom(0.8);
+document.getElementById('zFit').onclick=fit;
+
+document.addEventListener('keydown',e=>{
+  if(/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return;
+  const k=e.key.toLowerCase();
+  if((e.metaKey||e.ctrlKey)&&k==='z'){e.preventDefault(); e.shiftKey?redo():undo(); return;}
+  if((e.metaKey||e.ctrlKey)&&k==='a'){e.preventDefault();S.wps.forEach(w=>S.sel.add(w.id));renderAll();return;}
+  if(e.metaKey||e.ctrlKey) return;
+  const M={v:'select',h:'pan','1':'nav','2':'dock',r:'yaw',c:'chain',m:'lasso',x:'del'};
+  if(M[k]){setTool(M[k]);return;}
+  if(k==='escape'){S.sel.clear();chainPrev=null;setTool('select');renderAll();}
+  if((k==='delete'||k==='backspace')&&S.sel.size){[...S.sel].forEach(delWp);}
+  if(k==='f') fit();
+});
+
+/* ══════════════ MODEL OPS ══════════════ */
+function uniqName(base){
+  let n=base,i=2;
+  while(S.wps.some(w=>w.name===n)) n=base+'_'+(i++);
+  return n;
+}
+function addWp(type,x,y){
+  const base = type==='dock'?'DOCK':'WP';
+  const num = S.wps.filter(w=>w.type===type).length+1;
+  const w={id:nid(),name:uniqName(base+'_'+num),type,x:+x.toFixed(3),y:+y.toFixed(3),
+    yaw:0, wait:1.0, dwell:10, dock_id: type==='dock'?'':null, retries:null};
+  S.wps.push(w); S.sel=new Set([w.id]);
+  if(S.activeRoute){const rt=S.routes.find(r=>r.id===S.activeRoute); if(rt) rt.steps.push(w.id);}
+  push(); renderAll();
+}
+function delWp(id){
+  S.wps=S.wps.filter(w=>w.id!==id);
+  S.routes.forEach(r=>r.steps=r.steps.filter(s=>s!==id));
+  S.sel.delete(id); if(chainPrev===id) chainPrev=null;
+  push(); renderAll();
+}
+function newRoute(){
+  const rt={id:'r'+(uid++),name:'Traseu '+(S.routes.length+1),
+    color:PALETTE[S.routes.length%PALETTE.length],steps:[],loop:true};
+  S.routes.push(rt); S.activeRoute=rt.id;
+  push(); renderAll(); return rt;
+}
+
+/* ══════════════ UNDO ══════════════ */
+const snapshot=()=>JSON.stringify({wps:S.wps,routes:S.routes,cfg:S.cfg});
+function push(){
+  S.hist=S.hist.slice(0,S.hi+1);
+  S.hist.push(snapshot());
+  if(S.hist.length>90) S.hist.shift();
+  S.hi=S.hist.length-1; updUndo();
+}
+function restore(j){
+  const o=JSON.parse(j); S.wps=o.wps; S.routes=o.routes; S.cfg=o.cfg;
+  S.sel.clear(); if(!S.routes.some(r=>r.id===S.activeRoute)) S.activeRoute=S.routes[0]?.id||null;
+  syncCfg(); renderAll();
+}
+function undo(){ if(S.hi>0){S.hi--;restore(S.hist[S.hi]);updUndo();} }
+function redo(){ if(S.hi<S.hist.length-1){S.hi++;restore(S.hist[S.hi]);updUndo();} }
+function updUndo(){
+  document.getElementById('bUndo').disabled=S.hi<=0;
+  document.getElementById('bRedo').disabled=S.hi>=S.hist.length-1;
+}
+document.getElementById('bUndo').onclick=undo;
+document.getElementById('bRedo').onclick=redo;
+// push() initial se face in blocul de init.
+
+/* ══════════════ SIDE PANEL ══════════════ */
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
+  document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));
+  document.querySelectorAll('.pane').forEach(x=>x.classList.remove('on'));
+  t.classList.add('on'); document.getElementById(t.dataset.p).classList.add('on');
+});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+function renderAll(){ renderInsp(); renderWps(); renderRoutes(); draw(); }
+
+function renderInsp(){
+  const el=document.getElementById('insp');
+  const ids=[...S.sel];
+  if(ids.length!==1){
+    el.innerHTML=`<div class="sec-h">Inspector</div><div class="empty">${
+      ids.length>1?ids.length+' puncte selectate.<br>Trage pentru a le muta împreună.'
+      :'Niciun punct selectat.<br>Click pe o bulină pentru detalii.'}</div>`;
+    return;
+  }
+  const w=S.wps.find(x=>x.id===ids[0]); if(!w){el.innerHTML='';return;}
+  const deg=(w.yaw*180/Math.PI);
+  el.innerHTML=`
+  <div class="sec-h">
+    <span style="display:flex;align-items:center;gap:6px">
+      <span class="dot" style="background:${w.type==='dock'?'#4a9d8e':'#d97757'}"></span>Inspector
+    </span>
+    <button class="btn" id="iDel">Șterge</button>
+  </div>
+  <div class="field"><label>Nume</label><input type="text" id="iN" value="${esc(w.name)}"></div>
+  <div class="field"><label>Tip</label><select id="iT">
+    <option value="nav" ${w.type==='nav'?'selected':''}>nav</option>
+    <option value="dock" ${w.type==='dock'?'selected':''}>dock</option>
+  </select></div>
+  ${w.type==='dock'?`
+  <div class="field"><label>dock_id (din plugin-ul de dock)</label>
+    <input type="text" id="iDid" list="dockList" value="${esc(w.dock_id||'')}" placeholder="ex. Home">
+    <datalist id="dockList">${(S.docksFile||[]).map(d=>`<option value="${esc(d)}">`).join('')}</datalist>
+  </div>
+  <div class="field"><label>dwell_time (s)</label><input type="number" id="iDw" value="${w.dwell}" step="1" min="0"></div>
+  `:`
+  <div class="field"><label>wait (s)</label><input type="number" id="iW" value="${w.wait}" step="0.1" min="0"></div>
+  `}
+  <div class="row">
+    <div class="field"><label>x (m)</label><input type="number" id="iX" value="${w.x.toFixed(3)}" step="0.01"></div>
+    <div class="field"><label>y (m)</label><input type="number" id="iY" value="${w.y.toFixed(3)}" step="0.01"></div>
+  </div>
+  <div class="field">
+    <label>yaw · <span id="iYl" style="font-family:var(--mono);color:var(--accent)">${w.yaw.toFixed(4)} rad / ${deg.toFixed(1)}°</span></label>
+    <input type="range" id="iYr" min="-180" max="180" step="0.5" value="${deg.toFixed(1)}">
+  </div>
+  <div class="row3" style="margin-top:6px">
+    <button class="btn" data-yaw="0">0°</button>
+    <button class="btn" data-yaw="90">90°</button>
+    <button class="btn" data-yaw="180">180°</button>
+  </div>
+  <div class="row3" style="margin-top:5px">
+    <button class="btn" data-yaw="-90">−90°</button>
+    <button class="btn" id="iYnext">→ următor</button>
+    <button class="btn" id="iYprev">← anterior</button>
+  </div>`;
+
+  const set=(k,v)=>{w[k]=v; push(); draw(); renderWps();};
+  const g=i=>document.getElementById(i);
+  g('iN').onchange=e=>{const v=e.target.value.trim();
+    if(!v||S.wps.some(q=>q!==w&&q.name===v)){toast('Nume gol sau duplicat',1);e.target.value=w.name;return;}
+    set('name',v);};
+  g('iT').onchange=e=>{w.type=e.target.value; if(w.type==='dock'&&!w.dock_id)w.dock_id='';
+    push(); renderAll();};
+  g('iX').oninput=e=>{w.x=+e.target.value||0;draw();renderWps();};
+  g('iY').oninput=e=>{w.y=+e.target.value||0;draw();renderWps();};
+  g('iX').onchange=g('iY').onchange=()=>push();
+  g('iYr').oninput=e=>{w.yaw=+e.target.value*Math.PI/180;
+    g('iYl').textContent=`${w.yaw.toFixed(4)} rad / ${(+e.target.value).toFixed(1)}°`; draw();};
+  g('iYr').onchange=()=>push();
+  if(g('iW')) g('iW').onchange=e=>set('wait',+e.target.value||0);
+  if(g('iDw')) g('iDw').onchange=e=>set('dwell',+e.target.value||0);
+  if(g('iDid')) g('iDid').onchange=e=>set('dock_id',e.target.value.trim());
+  g('iDel').onclick=()=>delWp(w.id);
+  el.querySelectorAll('[data-yaw]').forEach(b=>b.onclick=()=>{
+    w.yaw=+b.dataset.yaw*Math.PI/180; push(); renderInsp(); draw();});
+  g('iYnext').onclick=()=>aimNeighbor(w,1);
+  g('iYprev').onclick=()=>aimNeighbor(w,-1);
+}
+function aimNeighbor(w,dir){
+  const rt=S.routes.find(r=>r.id===S.activeRoute)||S.routes.find(r=>r.steps.includes(w.id));
+  if(!rt){toast('Punctul nu e într-un traseu',1);return;}
+  const i=rt.steps.indexOf(w.id); if(i<0){toast('Punctul nu e în traseul activ',1);return;}
+  let j=i+dir;
+  if(rt.loop) j=(j+rt.steps.length)%rt.steps.length;
+  if(j<0||j>=rt.steps.length){toast('Nu există vecin',1);return;}
+  const t=S.wps.find(x=>x.id===rt.steps[j]); if(!t||t===w) return;
+  w.yaw=Math.atan2(t.y-w.y, t.x-w.x)+(dir<0?Math.PI:0);
+  w.yaw=Math.atan2(Math.sin(w.yaw),Math.cos(w.yaw));
+  push(); renderInsp(); draw();
+}
+
+function renderWps(){
+  document.getElementById('wCount').textContent=S.wps.length;
+  const el=document.getElementById('wList');
+  if(!S.wps.length){el.innerHTML='<div class="empty">Alege unealta NAV sau DOCK<br>și dă click pe hartă.</div>';return;}
+  el.innerHTML=S.wps.map(w=>`
+    <div class="item ${S.sel.has(w.id)?'on':''}" data-id="${w.id}">
+      <span class="dot" style="background:${w.type==='dock'?'#4a9d8e':'#d97757'}"></span>
+      <span class="nm">${esc(w.name)}</span>
+      <span class="co">${w.x.toFixed(2)}, ${w.y.toFixed(2)}</span>
+      <button class="x" data-del="${w.id}">✕</button>
+    </div>`).join('');
+  el.querySelectorAll('.item').forEach(i=>i.onclick=e=>{
+    if(e.target.dataset.del) return;
+    S.sel = (e.metaKey||e.ctrlKey) ? new Set([...S.sel, i.dataset.id]) : new Set([i.dataset.id]);
+    renderAll();
+  });
+  el.querySelectorAll('[data-del]').forEach(b=>b.onclick=e=>{e.stopPropagation();delWp(b.dataset.del);});
+}
+
+function renderRoutes(){
+  const el=document.getElementById('rList');
+  if(!S.routes.length){el.innerHTML='<div class="empty">Niciun traseu.<br>Apasă + Traseu, apoi unealta „Leagă” (C).</div>';}
+  else el.innerHTML=S.routes.map(rt=>{
+    const act=S.activeRoute===rt.id;
+    return `<div class="rt ${act?'on':''}" data-r="${rt.id}">
+      <div class="rt-h" data-h="${rt.id}">
+        <span class="sw" style="background:${rt.color}"></span>
+        <span class="nm">${esc(rt.name)}</span>
+        <span class="ct">${rt.steps.length}</span>
+        <button class="x btn ghost" data-rdel="${rt.id}" style="padding:2px 5px;font-size:12px">✕</button>
+      </div>
+      ${act?`<div class="rt-b" data-b="${rt.id}">${
+        rt.steps.length?rt.steps.map((sid,i)=>{
+          const w=S.wps.find(x=>x.id===sid); if(!w) return '';
+          return `<div class="step" draggable="true" data-i="${i}" data-w="${sid}">
+            <span class="ix">${String(i+1).padStart(2,'0')}</span>
+            <span class="badge ${w.type}">${w.type}</span>
+            <span class="nm">${esc(w.name)}</span>
+            <button class="x" data-sdel="${i}">✕</button>
+          </div>`;}).join('')
+        :'<div class="empty" style="padding:12px">Click pe puncte cu unealta „Leagă” (C)</div>'
+      }</div>`:''}
+    </div>`;}).join('');
+
+  el.querySelectorAll('[data-h]').forEach(h=>h.onclick=e=>{
+    if(e.target.dataset.rdel) return;
+    S.activeRoute = S.activeRoute===h.dataset.h?null:h.dataset.h;
+    chainPrev=null; renderAll();
+  });
+  el.querySelectorAll('[data-rdel]').forEach(b=>b.onclick=e=>{
+    e.stopPropagation(); const id=b.dataset.rdel;
+    S.routes=S.routes.filter(r=>r.id!==id);
+    if(S.activeRoute===id) S.activeRoute=S.routes[0]?.id||null;
+    push(); renderAll();
+  });
+  el.querySelectorAll('[data-sdel]').forEach(b=>b.onclick=e=>{
+    e.stopPropagation();
+    const rt=S.routes.find(r=>r.id===S.activeRoute);
+    rt.steps.splice(+b.dataset.sdel,1); push(); renderAll();
+  });
+  el.querySelectorAll('.step').forEach(s=>{
+    s.onclick=e=>{if(e.target.dataset.sdel)return; S.sel=new Set([s.dataset.w]); renderAll();};
+    s.ondragstart=e=>{dragIx=+s.dataset.i; s.classList.add('drag'); e.dataTransfer.effectAllowed='move';};
+    s.ondragend=()=>{s.classList.remove('drag'); el.querySelectorAll('.step').forEach(x=>x.classList.remove('over'));};
+    s.ondragover=e=>{e.preventDefault(); s.classList.add('over');};
+    s.ondragleave=()=>s.classList.remove('over');
+    s.ondrop=e=>{
+      e.preventDefault(); const to=+s.dataset.i;
+      const rt=S.routes.find(r=>r.id===S.activeRoute);
+      const [m]=rt.steps.splice(dragIx,1); rt.steps.splice(to,0,m);
+      push(); renderAll();
+    };
+  });
+  renderRProps();
+}
+
+function renderRProps(){
+  const el=document.getElementById('rProps');
+  const rt=S.routes.find(r=>r.id===S.activeRoute);
+  if(!rt){el.innerHTML='';return;}
+  el.innerHTML=`
+  <div class="sec-h">Traseu activ</div>
+  <div class="field"><label>Nume</label><input type="text" id="rN" value="${esc(rt.name)}"></div>
+  <div class="field"><label>Culoare</label>
+    <div style="display:flex;gap:5px;flex-wrap:wrap">${PALETTE.map(c=>
+      `<button data-c="${c}" style="width:24px;height:24px;border-radius:6px;background:${c};
+        border:2px solid ${rt.color===c?'#f0eee6':'transparent'}"></button>`).join('')}</div>
+  </div>
+  <label class="check"><input type="checkbox" id="rL" ${rt.loop?'checked':''}> Buclă închisă</label>
+  <div class="row3" style="margin-top:10px">
+    <button class="btn" id="rRev">Inversează</button>
+    <button class="btn" id="rAim">Auto-yaw</button>
+    <button class="btn" id="rAll">Toate</button>
+  </div>
+  <div class="field" style="margin-top:9px">
+    <label>Lungime traseu</label>
+    <div style="font-family:var(--mono);color:var(--accent);font-size:14px">${rLen(rt).toFixed(2)} m</div>
+  </div>`;
+  el.querySelector('#rN').onchange=e=>{rt.name=e.target.value.trim()||rt.name;push();renderRoutes();};
+  el.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{rt.color=b.dataset.c;push();renderAll();});
+  el.querySelector('#rL').onchange=e=>{rt.loop=e.target.checked;push();draw();renderRProps();};
+  el.querySelector('#rRev').onclick=()=>{rt.steps.reverse();push();renderAll();};
+  el.querySelector('#rAll').onclick=()=>{rt.steps=S.wps.map(w=>w.id);push();renderAll();};
+  el.querySelector('#rAim').onclick=()=>{
+    const n=rt.steps.length;
+    rt.steps.forEach((sid,i)=>{
+      const w=S.wps.find(x=>x.id===sid);
+      let j=i+1; if(j>=n){ if(!rt.loop) return; j=0; }
+      const t=S.wps.find(x=>x.id===rt.steps[j]);
+      if(w&&t&&t!==w) w.yaw=Math.atan2(t.y-w.y,t.x-w.x);
+    });
+    push(); renderAll(); toast('Orientări aliniate pe direcția de mers');
+  };
+}
+function rLen(rt){
+  const p=rt.steps.map(id=>S.wps.find(w=>w.id===id)).filter(Boolean);
+  let L=0; const n=rt.loop?p.length:p.length-1;
+  for(let i=0;i<n;i++){const a=p[i],b=p[(i+1)%p.length];L+=Math.hypot(b.x-a.x,b.y-a.y);}
+  return L;
+}
+
+/* ══════════════ SETTINGS BIND ══════════════ */
+const B=(id,fn)=>{const e=document.getElementById(id);e.oninput=()=>{fn(e);draw();};};
+B('sLoops',e=>S.cfg.loops=+e.value);
+B('sStart',e=>S.cfg.start=e.value);
+B('sRetry',e=>S.cfg.retries=+e.value);
+B('sUM',e=>S.cfg.um=e.value);
+B('sUD',e=>S.cfg.ud=+e.value);
+B('sUS',e=>S.cfg.us=+e.value);
+B('sRe',e=>{S.map.res=+e.value||0.05;fit();});
+B('sOx',e=>S.map.ox=+e.value||0);
+B('sOy',e=>S.map.oy=+e.value||0);
+B('sOp',e=>S.ui.op=+e.value/100);
+B('sGrid',e=>S.ui.grid=e.checked?1:0);
+B('sNames',e=>S.ui.names=e.checked?1:0);
+B('sYaw',e=>S.ui.yaw=e.checked?1:0);
+B('sSnap',e=>S.ui.snap=e.checked?1:0);
+B('sOrigin',e=>S.ui.origin=e.checked?1:0);
+function syncCfg(){
+  sLoops.value=S.cfg.loops; sStart.value=S.cfg.start; sRetry.value=S.cfg.retries;
+  sUM.value=S.cfg.um; sUD.value=S.cfg.ud; sUS.value=S.cfg.us;
+  sRe.value=S.map.res; sOx.value=S.map.ox; sOy.value=S.map.oy;
+}
+document.getElementById('bClear').onclick=()=>{
+  if(!confirm('Șterge toate punctele și traseele?')) return;
+  S.wps=[];S.routes=[];S.sel.clear();S.activeRoute=null;chainPrev=null;
+  push(); renderAll(); toast('Layout golit');
+};
+
+/* ══════════════ FILES: MAP ══════════════ */
+const frame=document.getElementById('frame');
+// Blochează comportamentul implicit al browserului (deschide fișierul în tab nou)
+// pe TOATĂ fereastra, nu doar pe chenar.
+['dragenter','dragover','dragleave','drop'].forEach(t=>
+  window.addEventListener(t,e=>{e.preventDefault();e.stopPropagation();},false));
+['dragenter','dragover'].forEach(t=>window.addEventListener(t,()=>frame.classList.add('over')));
+window.addEventListener('dragleave',e=>{ if(!e.relatedTarget) frame.classList.remove('over'); });
+window.addEventListener('drop',e=>{
+  frame.classList.remove('over');
+  const f=[...(e.dataTransfer?.files||[])];
+  if(f.length) loadFiles(f); else toast('Niciun fișier detectat',1);
+});
+document.getElementById('fMap').onchange=e=>{ loadFiles([...e.target.files]); e.target.value=''; };
+document.getElementById('fLay').onchange=e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>{try{loadLayout(JSON.parse(r.result));}catch(x){toast('JSON invalid',1);}};
+  r.readAsText(f); e.target.value='';
+};
+document.getElementById('fDock').onchange=e=>{
+  const f=e.target.files[0]; if(!f) return;
+  const r=new FileReader();
+  r.onload=()=>{
+    const ids=[...new Set(
+      [...r.result.matchAll(/^\s{2,}([A-Za-z_][\w.-]*):\s*$/gm)].map(m=>m[1])
+      .filter(n=>!['docks','dock_database','ros__parameters','dock_plugins'].includes(n))
+    )];
+    S.docksFile=ids;
+    toast(ids.length?`${ids.length} dock-uri disponibile: ${ids.join(', ')}`:'Nu am găsit dock-uri', ids.length?0:1);
+    renderInsp();
+  };
+  r.readAsText(f); e.target.value='';
+};
+
+async function loadFiles(files){
+  try{ await doLoad(files); }
+  catch(err){ console.error(err); toast('Eroare: '+err.message, 1); }
+}
+async function doLoad(files){
+  const y=files.find(f=>/\.ya?ml$/i.test(f.name));
+  const i=files.find(f=>/\.(pgm|png|jpe?g|bmp)$/i.test(f.name));
+  if(!y&&!i){ // maybe a layout json
+    const j=files.find(f=>/\.json$/i.test(f.name));
+    if(j){ loadLayout(JSON.parse(await j.text())); return; }
+    throw new Error('Selectează map.yaml și map.pgm');
+  }
+  if(y){
+    const t=await y.text();
+    const gr=(k)=>{const m=t.match(new RegExp('^\\s*'+k+'\\s*:\\s*([^\\n#]+)','m'));return m?m[1].trim():null;};
+    const res=parseFloat(gr('resolution'));
+    const org=gr('origin');
+    if(!isNaN(res)) S.map.res=res;
+    if(org){const n=org.match(/-?\d+\.?\d*(?:e-?\d+)?/g)||[];
+      S.map.ox=+n[0]||0; S.map.oy=+n[1]||0; S.map.oyaw=+n[2]||0;}
+    S.map.name=y.name.replace(/\.ya?ml$/i,'');
+  }
+  if(i){
+    const img = /\.pgm$/i.test(i.name) ? await pgm(i) : await imgFile(i);
+    if(!img) throw new Error('Nu pot decoda '+i.name);
+    S.map.img=img; S.map.w=img.width; S.map.h=img.height;
+    document.getElementById('drop').classList.add('hide');
+  }
+  syncCfg();
+  document.getElementById('cRes').textContent= S.map.w
+    ? `${S.map.res} m/px · ${S.map.w}×${S.map.h} px · ${(S.map.w*S.map.res).toFixed(1)}×${(S.map.h*S.map.res).toFixed(1)} m`
+    : `${S.map.res} m/px · lipsește imaginea`;
+  fit();
+  if(!i) toast('YAML citit, dar lipsește .pgm', 1);
+  else if(!y) toast('Imagine încărcată, dar lipsește .yaml (folosesc res/origin curente)', 1);
+  else{
+    toast('Hartă încărcată: '+(S.map.name||'map'));
+    if(Math.abs(S.map.oyaw)>1e-6) setTimeout(()=>toast('origin yaw ≠ 0, rotația nu e aplicată',1),2400);
+  }
+}
+function imgFile(f){return new Promise(r=>{
+  const u=URL.createObjectURL(f), im=new Image();
+  im.onload=()=>{URL.revokeObjectURL(u);r(im);}; im.onerror=()=>r(null); im.src=u;
+});}
+// PGM parser: P5 (binary) and P2 (ascii). Handles comments anywhere in header.
+const WS=c=>c===32||c===9||c===10||c===13;
+async function pgm(file){
+  const buf=new Uint8Array(await file.arrayBuffer());
+  let p=0;
+  // reads one header token, skipping whitespace and #-comments
+  const tok=()=>{
+    for(;;){
+      while(p<buf.length&&WS(buf[p])) p++;
+      if(buf[p]===35){ while(p<buf.length&&buf[p]!==10) p++; continue; } // '#'
+      break;
+    }
+    const s=p;
+    while(p<buf.length&&!WS(buf[p])) p++;
+    return String.fromCharCode.apply(null,buf.subarray(s,p));
+  };
+  const magic=tok();
+  if(magic!=='P5'&&magic!=='P2') throw new Error('Format nesuportat: "'+magic+'". Aștept P5 sau P2.');
+  const W=parseInt(tok(),10), H=parseInt(tok(),10), MX=parseInt(tok(),10);
+  if(!(W>0&&H>0&&MX>0)) throw new Error('Header PGM invalid ('+W+'×'+H+', maxval '+MX+')');
+
+  const N=W*H;
+  const cn=document.createElement('canvas'); cn.width=W; cn.height=H;
+  const cx=cn.getContext('2d'), id=cx.createImageData(W,H), d=id.data;
+
+  if(magic==='P5'){
+    // exactly ONE whitespace char separates maxval from the raster
+    p++;
+    const two=MX>255, need=N*(two?2:1);
+    if(buf.length-p < need)
+      throw new Error(`Date insuficiente: aștept ${need} baiți, am ${buf.length-p}`);
+    const k255=255/MX;
+    for(let k=0;k<N;k++){
+      const v=(two ? ((buf[p+2*k]<<8)|buf[p+2*k+1]) : buf[p+k])*k255 |0;
+      const o=k<<2; d[o]=d[o+1]=d[o+2]=v; d[o+3]=255;
+    }
+  }else{
+    const k255=255/MX;
+    for(let k=0;k<N;k++){
+      const t=tok();
+      if(t==='') throw new Error('PGM P2 truncat la pixelul '+k+'/'+N);
+      const o=k<<2, v=(+t)*k255|0; d[o]=d[o+1]=d[o+2]=v; d[o+3]=255;
+    }
+  }
+  cx.putImageData(id,0,0);
+  const blob=await new Promise(r=>cn.toBlob(r,'image/png'));
+  if(!blob) throw new Error('Canvas → PNG a eșuat');
+  const img=await imgFile(blob);
+  if(!img) throw new Error('Imaginea rezultată nu s-a putut decoda');
+  return img;
+}
+
+/* ══════════════ SAVE / LOAD LAYOUT ══════════════ */
+function layoutObj(){
+  return {
+    format:'nouzen.waypoint-layout', version:1,
+    saved_at:new Date().toISOString(),
+    map:{name:S.map.name,resolution:S.map.res,origin:[S.map.ox,S.map.oy,S.map.oyaw],
+         width:S.map.w,height:S.map.h},
+    patrol:S.cfg,
+    waypoints:S.wps.map(w=>({name:w.name,type:w.type,x:+w.x.toFixed(4),y:+w.y.toFixed(4),
+      yaw:+w.yaw.toFixed(4),wait:w.wait,dwell_time:w.dwell,dock_id:w.dock_id||undefined})),
+    routes:S.routes.map(r=>({name:r.name,color:r.color,loop:r.loop,
+      sequence:r.steps.map(id=>S.wps.find(w=>w.id===id)?.name).filter(Boolean)})),
+  };
+}
+function loadLayout(o){
+  if(o.map){S.map.res=o.map.resolution??S.map.res;
+    const g=o.map.origin||[0,0,0]; S.map.ox=g[0];S.map.oy=g[1];S.map.oyaw=g[2]||0;
+    S.map.name=o.map.name||'';}
+  if(o.patrol) S.cfg={...S.cfg,...o.patrol};
+  const byName={};
+  S.wps=(o.waypoints||[]).map(w=>{
+    const q={id:nid(),name:w.name,type:w.type||'nav',x:+w.x,y:+w.y,yaw:+(w.yaw||0),
+      wait:w.wait??1.0,dwell:w.dwell_time??10,dock_id:w.dock_id||(w.type==='dock'?'':null),retries:null};
+    byName[q.name]=q.id; return q;
+  });
+  S.routes=(o.routes||[]).map((r,i)=>({id:'r'+(uid++),name:r.name||'Traseu '+(i+1),
+    color:r.color||PALETTE[i%PALETTE.length],loop:r.loop??true,
+    steps:(r.sequence||[]).map(n=>byName[n]).filter(Boolean)}));
+  S.activeRoute=S.routes[0]?.id||null; S.sel.clear();
+  syncCfg(); S.hist=[];S.hi=-1; push(); renderAll(); fit();
+  toast(`Layout încărcat: ${S.wps.length} puncte, ${S.routes.length} trasee`);
+}
+const dl=(name,txt,mime)=>{
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([txt],{type:mime}));
+  a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(a.href),1200);
+};
+document.getElementById('bSave').onclick=()=>{
+  dl((S.map.name||'layout')+'.nzlayout.json', JSON.stringify(layoutObj(),null,2),'application/json');
+  toast('Layout salvat');
+};
+
+/* ══════════════ YAML EXPORT ══════════════ */
+const f2=n=>(n<0?'':' ')+n.toFixed(2);
+const f4=n=>(n<0?'':' ')+n.toFixed(4);
+function buildYaml(rt){
+  const c=S.cfg;
+  let s='patrol:\n';
+  s+=`  max_loops: ${c.loops}\n`;
+  s+=`  start_behavior: ${c.start}\n`;
+  s+=`  default_retries: ${c.retries}\n`;
+  s+=`  undock_method: ${c.um}\n`;
+  s+=`  undock_distance: ${(+c.ud).toFixed(2)}\n`;
+  s+=`  undock_speed: ${(+c.us).toFixed(2)}\n\n`;
+
+  const used=new Set();
+  const routes = rt?[rt]:S.routes;
+  routes.forEach(r=>r.steps.forEach(id=>used.add(id)));
+  const wps=S.wps.filter(w=>used.has(w.id));
+
+  if(wps.length){
+    s+='  waypoints:\n';
+    const pad=Math.max(...wps.map(w=>w.name.length));
+    wps.forEach(w=>{
+      const n=w.name.padEnd(pad);
+      if(w.type==='dock')
+        s+=`    ${n}: {type: dock, dock_id: ${w.dock_id||'UNSET'}, dwell_time: ${w.dwell}}\n`;
+      else
+        s+=`    ${n}: {type: nav, x:${f2(w.x)}, y:${f2(w.y)}, yaw:${f4(w.yaw)}, wait: ${(+w.wait).toFixed(1)}}\n`;
+    });
+    s+='\n';
+  }
+  s+='  routes:\n';
+  routes.forEach(r=>{
+    if(!r.steps.length) return;
+    s+=`    - name: ${slug(r.name)}\n`;
+    s+=`      loop: ${r.loop}\n`;
+    s+='      sequence:\n';
+    r.steps.forEach(id=>{
+      const w=S.wps.find(x=>x.id===id); if(w) s+=`        - ${w.name}\n`;
+    });
+  });
+  return s;
+}
+const slug=s=>s.toLowerCase().replace(/[^\w]+/g,'_').replace(/^_|_$/g,'')||'route';
+function buildFlat(rt){
+  const c=S.cfg;
+  let s='patrol:\n';
+  s+=`  max_loops: ${c.loops}\n  start_behavior: ${c.start}\n  default_retries: ${c.retries}\n`;
+  s+=`  undock_method: ${c.um}\n  undock_distance: ${(+c.ud).toFixed(2)}\n  undock_speed: ${(+c.us).toFixed(2)}\n\n`;
+  s+='  sequence:\n';
+  rt.steps.forEach(id=>{
+    const w=S.wps.find(x=>x.id===id); if(!w) return;
+    if(w.type==='dock')
+      s+=`    - {name: ${w.name}, type: dock, dock_id: ${w.dock_id||'UNSET'}, dwell_time: ${w.dwell}}\n`;
+    else
+      s+=`    - {name: ${w.name}, type: nav, x:${f2(w.x)}, y:${f2(w.y)}, yaw:${f4(w.yaw)}, wait: ${(+w.wait).toFixed(1)}}\n`;
+  });
+  return s;
+}
+const hl=t=>esc(t)
+  .replace(/^(\s*-?\s*)([\w_]+)(:)/gm,'$1<span class="tk">$2</span>$3')
+  .replace(/([{,]\s*)([\w_]+)(:)/g,'$1<span class="tk">$2</span>$3')
+  .replace(/(:\s*)(-?\d+\.?\d*)/g,'$1<span class="tn">$2</span>');
+
+document.getElementById('bExp').onclick=()=>{
+  if(!S.routes.length){toast('Creează întâi un traseu',1);return;}
+  const bad=S.wps.filter(w=>w.type==='dock'&&!w.dock_id);
+  if(bad.length) toast('dock_id lipsă la: '+bad.map(w=>w.name).join(', '),1);
+  showExport('multi', S.routes[0]);
+};
+function showExport(mode, rt){
+  const txt = mode==='multi' ? buildYaml() : buildFlat(rt);
+  document.getElementById('mT').textContent='Exportă YAML';
+  document.getElementById('mB').innerHTML=`
+    <div style="display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap">
+      <button class="btn ${mode==='multi'?'primary':''}" data-m="multi">Toate traseele</button>
+      ${S.routes.map(r=>`<button class="btn ${mode==='flat'&&rt.id===r.id?'primary':''}"
+        data-m="flat" data-r="${r.id}">${esc(r.name)} · sequence</button>`).join('')}
+    </div>
+    <pre>${hl(txt)}</pre>
+    <p style="color:var(--ink-faint);font-size:11.5px;margin-top:10px;line-height:1.7">
+      <b style="color:var(--ink-dim)">Toate traseele</b> exportă blocul <code>waypoints</code> + <code>routes</code>.
+      <b style="color:var(--ink-dim)">sequence</b> exportă un singur traseu în formatul plat compatibil cu
+      <code>mission_executor_v2.py</code> actual.</p>`;
+  document.getElementById('mF').innerHTML=`
+    <button class="btn" id="mCopy">Copiază</button>
+    <button class="btn primary" id="mDl">Descarcă .yaml</button>`;
+  document.getElementById('mB').querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>
+    showExport(b.dataset.m, S.routes.find(r=>r.id===b.dataset.r)));
+  document.getElementById('mCopy').onclick=()=>{navigator.clipboard.writeText(txt);toast('Copiat');};
+  document.getElementById('mDl').onclick=()=>{
+    const n = mode==='multi' ? (S.map.name||'patrol')+'.yaml' : slug(rt.name)+'.yaml';
+    dl(n,txt,'text/yaml'); toast('Descărcat '+n);
+  };
+  document.getElementById('modal').classList.add('on');
+}
+function closeModal(){document.getElementById('modal').classList.remove('on');}
+document.getElementById('modal').onclick=e=>{if(e.target.id==='modal')closeModal();};
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeModal();});
+
+/* ══════════════ TOAST ══════════════ */
+let tt;
+function toast(m,err){
+  const t=document.getElementById('toast');
+  t.textContent=m; t.className='on'+(err?' err':'');
+  clearTimeout(tt); tt=setTimeout(()=>t.className=err?'err':'',err?3600:2200);
+}
+
+/* ══════════════ INIT ══════════════
+   Totul se apeleaza AICI, la finalul scriptului, cand toate
+   functiile si constantele exista deja. Nimic nu se executa mai devreme. */
+new ResizeObserver(resize).observe(cv);
+setTool('select');
+push();
+resize();
+renderAll();
+syncCfg();
+
+</script>
+</body>
+</html>
